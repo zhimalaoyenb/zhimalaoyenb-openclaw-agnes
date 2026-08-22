@@ -71,13 +71,13 @@ jobs:
 
           echo "=== Verify openclaw ==="
           openclaw --version
-          openclaw gateway --help 2>&1 | head -20
 
           echo "=== Starting OpenClaw Gateway ==="
           openclaw gateway run \
-            -port 18789 \
-            -token "${{ secrets.OPENCLAW_GATEWAY_TOKEN }}" \
-            -verbose &
+            --port 18789 \
+            --bind loopback \
+            --token "${{ secrets.OPENCLAW_GATEWAY_TOKEN }}" \
+            --verbose &
           GATEWAY_PID=$!
           echo "PID=$GATEWAY_PID"
 
