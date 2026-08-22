@@ -22,31 +22,6 @@ jobs:
       - name: Install OpenClaw
         run: npm install -g openclaw
 
-      - name: Diagnose OpenClaw
-        run: |
-          echo "=== npm global prefix ==="
-          npm config get prefix
-
-          echo "=== npm global bin ==="
-          npm bin -g
-
-          echo "=== PATH ==="
-          echo $PATH
-
-          echo "=== Adding npm global to PATH ==="
-          NPM_GLOBAL=$(npm config get prefix)
-          export PATH="$NPM_GLOBAL/bin:$PATH"
-          echo "New PATH: $PATH"
-
-          echo "=== openclaw version ==="
-          openclaw --version 2>&1 || true
-
-          echo "=== openclaw help ==="
-          openclaw --help 2>&1 || true
-
-          echo "=== openclaw gateway help ==="
-          openclaw gateway --help 2>&1 || true
-
       - name: Write OpenClaw config
         env:
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
@@ -88,24 +63,15 @@ jobs:
           EOF
           sed -i "s/AGNES_API_KEY_PLACEHOLDER/$AGNES_API_KEY/g" ~/.openclaw/openclaw.json
 
-      - name: Test Agnes API
-        env:
-          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
-        run: |
-          echo "=== List Models ==="
-          curl -sS -w "\nHTTP_CODE: %{http_code}\n" "https://apihub.agnes-ai.com/v1/models" \
-            -H "Authorization: Bearer $AGNES_API_KEY"
-
-          echo "=== Chat Completions ==="
-          curl -sS -w "\nHTTP_CODE: %{http_code}\n" "https://apihub.agnes-ai.com/v1/chat/completions" \
-            -H "Authorization: Bearer $AGNES_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d '{"model":"agnes-2.0-flash","messages":[{"role":"user","content":"ping"}]}'
-
       - name: Start OpenClaw Gateway
+        env:
+          NPM_PREFIX: /home/runner/.npm-global
         run: |
-          export NPM_GLOBAL=$(npm config get prefix)
-          export PATH="$NPM_GLOBAL/bin:$PATH"
+          export PATH="$NPM_PREFIX/bin:$PATH"
+
+          echo "=== Verify openclaw ==="
+          openclaw --version
+          openclaw gateway --help 2>&1 | head -20
 
           echo "=== Starting OpenClaw Gateway ==="
           openclaw gateway run \
