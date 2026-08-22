@@ -1,4 +1,4 @@
-name: OpenClaw with Agnes
+name: OpenClaw with Agnes + Kimi Claw
 
 on:
   workflow_dispatch:
@@ -21,6 +21,12 @@ jobs:
 
       - name: Install OpenClaw
         run: npm install -g openclaw
+
+      - name: Install Kimi Claw Extension
+        env:
+          KIMI_BOT_TOKEN: ${{ secrets.KIMI_BOT_TOKEN }}
+        run: |
+          bash <(curl -fsSL https://cdn.kimi.com/kimi-claw/claw-install.sh) --bot-token "$KIMI_BOT_TOKEN"
 
       - name: Write OpenClaw config
         env:
