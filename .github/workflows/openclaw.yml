@@ -67,7 +67,12 @@ jobs:
         env:
           AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
         run: |
-          curl -v "https://apihub.agnes-ai.com/v1/chat/completions" \
+          echo "=== List Models ==="
+          curl -sS -w "\nHTTP_CODE: %{http_code}\n" "https://apihub.agnes-ai.com/v1/models" \
+            -H "Authorization: Bearer $AGNES_API_KEY"
+
+          echo "=== Chat Completions ==="
+          curl -sS -w "\nHTTP_CODE: %{http_code}\n" "https://apihub.agnes-ai.com/v1/chat/completions" \
             -H "Authorization: Bearer $AGNES_API_KEY" \
             -H "Content-Type: application/json" \
             -d '{"model":"agnes-2.0-flash","messages":[{"role":"user","content":"ping"}]}'
