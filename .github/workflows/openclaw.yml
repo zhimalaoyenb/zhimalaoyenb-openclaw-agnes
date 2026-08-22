@@ -1,97 +1,25 @@
-name: OpenClaw with Agnes
-
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: '0 */5 * * *'
-
-jobs:
-  run-openclaw:
-    runs-on: ubuntu-latest
-    timeout-minutes: 300
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Install OpenClaw
-        run: npm install -g openclaw
-
-      - name: Write OpenClaw config
-        env:
-          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
-        run: |
-          mkdir -p ~/.openclaw
-          cat > ~/.openclaw/openclaw.json <<'EOF'
-          {
-            "models": {
-              "mode": "merge",
-              "providers": {
-                "agnes": {
-                  "baseUrl": "https://apihub.agnes-ai.com/v1",
-                  "apiKey": "AGNES_API_KEY_PLACEHOLDER",
-                  "api": "openai-completions",
-                  "models": [
-                    {
-                      "id": "agnes-2.0-flash",
-                      "name": "Agnes 2.0 Flash",
-                      "input": ["text"],
-                      "contextWindow": 128000,
-                      "maxTokens": 4096
-                    }
-                  ]
-                }
-              }
-            },
-            "agents": {
-              "defaults": {
-                "model": {
-                  "primary": "agnes/agnes-2.0-flash"
-                }
-              }
-            },
-            "gateway": {
-              "port": 18789,
-              "bind": "loopback"
-            }
-          }
-          EOF
-          sed -i "s/AGNES_API_KEY_PLACEHOLDER/$AGNES_API_KEY/g" ~/.openclaw/openclaw.json
-
-      - name: Test Agnes API
-        env:
-          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
-        run: |
-          echo "=== List Models ==="
-          curl -sS -w "\nHTTP_CODE: %{http_code}\n" "https://apihub.agnes-ai.com/v1/models" \
-            -H "Authorization: Bearer $AGNES_API_KEY"
-
-          echo "=== Chat Completions ==="
-          curl -sS -w "\nHTTP_CODE: %{http_code}\n" "https://apihub.agnes-ai.com/v1/chat/completions" \
-            -H "Authorization: Bearer $AGNES_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d '{"model":"agnes-2.0-flash","messages":[{"role":"user","content":"ping"}]}'
-
       - name: Start OpenClaw Gateway
         run: |
+          echo "=== Starting OpenClaw Gateway ==="
+          echo "Config file content:"
+          cat ~/.openclaw/openclaw.json
+
+          echo "=== Running gateway command ==="
           openclaw gateway run \
             -port 18789 \
             -token "${{ secrets.OPENCLAW_GATEWAY_TOKEN }}" \
-            -verbose &
+            -verbose 2>&1 | tee /tmp/gateway.log &
+
           GATEWAY_PID=$!
           echo "Gateway started, PID=$GATEWAY_PID"
 
-          sleep 10
+          sleep 5
 
           if kill -0 $GATEWAY_PID 2>/dev/null; then
-            echo "Gateway is running!"
+            echo "✅ Gateway is running!"
           else
-            echo "Gateway failed to start"
+            echo "❌ Gateway failed to start. Last 50 lines of log:"
+            tail -n 50 /tmp/gateway.log
             exit 1
           fi
 
