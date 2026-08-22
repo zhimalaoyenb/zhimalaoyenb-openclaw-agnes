@@ -24,23 +24,28 @@ jobs:
 
       - name: Diagnose OpenClaw
         run: |
-          echo "=== OpenClaw version ==="
-          openclaw --version 2>&1 || echo "No version command"
+          echo "=== npm global prefix ==="
+          npm config get prefix
 
-          echo "=== OpenClaw help ==="
+          echo "=== npm global bin ==="
+          npm bin -g
+
+          echo "=== PATH ==="
+          echo $PATH
+
+          echo "=== Adding npm global to PATH ==="
+          NPM_GLOBAL=$(npm config get prefix)
+          export PATH="$NPM_GLOBAL/bin:$PATH"
+          echo "New PATH: $PATH"
+
+          echo "=== openclaw version ==="
+          openclaw --version 2>&1 || true
+
+          echo "=== openclaw help ==="
           openclaw --help 2>&1 || true
 
-          echo "=== OpenClaw gateway help ==="
+          echo "=== openclaw gateway help ==="
           openclaw gateway --help 2>&1 || true
-
-          echo "=== OpenClaw all commands ==="
-          openclaw 2>&1 || true
-
-          echo "=== Which openclaw ==="
-          which openclaw
-
-          echo "=== NPM list openclaw ==="
-          npm list -g openclaw
 
       - name: Write OpenClaw config
         env:
@@ -99,8 +104,10 @@ jobs:
 
       - name: Start OpenClaw Gateway
         run: |
-          echo "=== Starting OpenClaw Gateway ==="
+          export NPM_GLOBAL=$(npm config get prefix)
+          export PATH="$NPM_GLOBAL/bin:$PATH"
 
+          echo "=== Starting OpenClaw Gateway ==="
           openclaw gateway run \
             -port 18789 \
             -token "${{ secrets.OPENCLAW_GATEWAY_TOKEN }}" \
@@ -116,7 +123,5 @@ jobs:
             kill $GATEWAY_PID 2>/dev/null
           else
             echo "❌ Gateway exited immediately"
-            echo "Trying: openclaw gateway 2>&1"
-            openclaw gateway 2>&1 || true
             exit 1
           fi
