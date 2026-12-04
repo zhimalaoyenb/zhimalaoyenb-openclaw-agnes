@@ -79,6 +79,17 @@ jobs:
       - name: Verify config
         run: openclaw doctor 2>&1 | head -40
 
+      # Install the official YuanBao bot plugin so the agent has a real chat
+      # channel. Token comes from the repo Secret (never hardcoded).
+      - name: Install YuanBao bot plugin
+        env:
+          YUANBAO_BOT_TOKEN: ${{ secrets.YUANBAO_BOT_TOKEN }}
+        run: |
+          echo "=== Installing YuanBao plugin ==="
+          bash scripts/yuanbao-install.sh --bot-token "$YUANBAO_BOT_TOKEN"
+          echo "=== Plugins after install ==="
+          openclaw plugins list 2>&1 | grep -i yuanbao || true
+
       - name: Start Gateway
         run: |
           openclaw gateway run --port 18789 --verbose > /tmp/gateway.log 2>&1 &
