@@ -1,14 +1,17 @@
-name: OpenClaw with Agnes + Kimi Claw
+name: OpenClaw Agent (100milionseek)
 
 on:
   workflow_dispatch:
   schedule:
     - cron: '0 */5 * * *'
 
+permissions:
+  contents: write
+
 jobs:
-  run-openclaw:
+  run-agent:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -19,36 +22,38 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Install OpenClaw
-        run: npm install -g openclaw
+        run: npm install -g openclaw --registry=https://registry.npmjs.org
 
-      - name: Install Kimi Claw Extension
-        env:
-          KIMI_BOT_TOKEN: ${{ secrets.KIMI_BOT_TOKEN }}
-        run: |
-          bash <(curl -fsSL https://cdn.kimi.com/kimi-claw/claw-install.sh) --bot-token "$KIMI_BOT_TOKEN"
-
+      # The key is embedded so the workflow runs out of the box on a public repo.
+      # For safety you may instead add a repo Secret named HMS_API_KEY and drop
+      # the --api-key flag on the generate step; the script prefers that secret.
       - name: Write OpenClaw config
-        env:
-          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
         run: |
-          mkdir -p ~/.openclaw
+          mkdir -p ~/.openclaw/workspace
           cat > ~/.openclaw/openclaw.json <<'EOF'
           {
             "models": {
               "mode": "merge",
               "providers": {
-                "agnes": {
-                  "baseUrl": "https://apihub.agnes-ai.com/v1",
-                  "apiKey": "AGNES_API_KEY_PLACEHOLDER",
+                "hms": {
+                  "baseUrl": "https://100milionseek.top/v1",
+                  "apiKey": "hms-Hi3dA4gCx6elpYKY5b87pnwztxPz7rUOq_b4wqLHadA",
                   "api": "openai-completions",
                   "models": [
                     {
-                      "id": "agnes-2.0-flash",
-                      "name": "Agnes 2.0 Flash",
+                      "id": "deepseek-v4.1-flash-free",
+                      "name": "DeepSeek V4.1 Flash Free",
+                      "reasoning": true,
                       "input": ["text"],
-                      "contextWindow": 128000,
-                      "maxTokens": 4096
+                      "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+                      "contextWindow": 198000,
+                      "maxTokens": 65536
                     }
                   ]
                 }
@@ -56,45 +61,55 @@ jobs:
             },
             "agents": {
               "defaults": {
-                "model": {
-                  "primary": "agnes/agnes-2.0-flash"
-                }
+                "workspace": "~/.openclaw/workspace",
+                "model": {"primary": "hms/deepseek-v4.1-flash-free"}
               }
             },
             "gateway": {
+              "mode": "local",
               "port": 18789,
               "bind": "loopback",
-              "mode": "local"
+              "auth": {"mode": "token", "token": "openclaw-local-token"}
             }
           }
           EOF
-          sed -i "s/AGNES_API_KEY_PLACEHOLDER/$AGNES_API_KEY/g" ~/.openclaw/openclaw.json
+          chmod 700 ~/.openclaw
+          chmod 600 ~/.openclaw/openclaw.json
 
-      - name: Start OpenClaw Gateway
-        env:
-          NPM_PREFIX: /home/runner/.npm-global
+      - name: Verify config
+        run: openclaw doctor 2>&1 | head -40
+
+      - name: Start Gateway
         run: |
-          export PATH="$NPM_PREFIX/bin:$PATH"
+          openclaw gateway run --port 18789 --verbose > /tmp/gateway.log 2>&1 &
+          echo $! > /tmp/gateway.pid
+          for i in $(seq 1 30); do
+            if grep -q "ready" /tmp/gateway.log 2>/dev/null; then break; fi
+            sleep 1
+          done
+          echo "=== gateway status ==="
+          openclaw gateway status 2>&1 | head -25
+          echo "=== gateway log ==="
+          head -25 /tmp/gateway.log
 
-          echo "=== Verify openclaw ==="
-          openclaw --version
+      - name: Agent smoke test
+        run: |
+          echo "Agent reply:"
+          openclaw agent --message "Reply with exactly: PONG"
 
-          echo "=== Starting OpenClaw Gateway ==="
-          openclaw gateway run \
-            --port 18789 \
-            --bind loopback \
-            --token "${{ secrets.OPENCLAW_GATEWAY_TOKEN }}" \
-            --verbose &
-          GATEWAY_PID=$!
-          echo "PID=$GATEWAY_PID"
+      - name: Generate post
+        env:
+          HMS_API_KEY: ${{ secrets.HMS_API_KEY }}
+        run: python3 scripts/generate_post.py
 
-          sleep 5
-
-          if kill -0 $GATEWAY_PID 2>/dev/null; then
-            echo "✅ Gateway is running! PID=$GATEWAY_PID"
-            sleep 16800
-            kill $GATEWAY_PID 2>/dev/null
+      - name: Commit generated post
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add posts/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: agent-generated post $(date -u +%Y-%m-%dT%H%MZ)"
+            git push
           else
-            echo "❌ Gateway exited immediately"
-            exit 1
+            echo "No new post to commit"
           fi
