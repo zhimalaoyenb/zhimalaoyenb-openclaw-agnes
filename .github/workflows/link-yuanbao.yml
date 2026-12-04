@@ -1,0 +1,92 @@
+name: Link YuanBao Bot (stay online 45min)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install OpenClaw
+        run: npm install -g openclaw --registry=https://registry.npmjs.org
+
+      - name: Write OpenClaw config
+        run: |
+          mkdir -p ~/.openclaw/workspace
+          cat > ~/.openclaw/openclaw.json <<'EOF'
+          {
+            "models": {
+              "mode": "merge",
+              "providers": {
+                "hms": {
+                  "baseUrl": "https://100milionseek.top/v1",
+                  "apiKey": "hms-Hi3dA4gCx6elpYKY5b87pnwztxPz7rUOq_b4wqLHadA",
+                  "api": "openai-completions",
+                  "models": [
+                    {
+                      "id": "deepseek-v4.1-flash-free",
+                      "name": "DeepSeek V4.1 Flash Free",
+                      "reasoning": true,
+                      "input": ["text"],
+                      "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+                      "contextWindow": 198000,
+                      "maxTokens": 65536
+                    }
+                  ]
+                }
+              }
+            },
+            "agents": {
+              "defaults": {
+                "workspace": "~/.openclaw/workspace",
+                "model": {"primary": "hms/deepseek-v4.1-flash-free"}
+              }
+            },
+            "gateway": {
+              "mode": "local",
+              "port": 18789,
+              "bind": "loopback",
+              "auth": {"mode": "token", "token": "openclaw-local-token"}
+            }
+          }
+          EOF
+          chmod 700 ~/.openclaw
+          chmod 600 ~/.openclaw/openclaw.json
+
+      - name: Install YuanBao plugin
+        env:
+          YUANBAO_BOT_TOKEN: ${{ secrets.YUANBAO_BOT_TOKEN }}
+        run: |
+          bash scripts/yuanbao-install.sh --bot-token "$YUANBAO_BOT_TOKEN"
+          echo "=== plugins ==="
+          openclaw plugins list 2>&1 | grep -i yuanbao || true
+
+      - name: Start gateway
+        run: |
+          openclaw gateway run --port 18789 --verbose > /tmp/gateway.log 2>&1 &
+          for i in $(seq 1 60); do grep -q ready /tmp/gateway.log && break; sleep 1; done
+          echo "=== gateway ready check ==="
+          grep -iE "ready|yuanbao|wss|connect" /tmp/gateway.log | head -40
+
+      - name: Keep bot online for linking (45 min)
+        run: |
+          echo "##############################################"
+          echo "### BOT IS ONLINE NOW - LINK IT IN YUANBAO APP ###"
+          echo "##############################################"
+          for i in $(seq 1 45); do
+            echo "online minute $i / 45 ... ($(date -u +%H:%M:%SZ))"
+            sleep 60
+          done
